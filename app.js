@@ -5,8 +5,8 @@ import { firebaseConfig } from "./firebase-config.js";
 import {
   BONUSES, MAX_ROUNDS, cardsForRound, playerRoundScore, normalizeGame,
   computeTotals, checkTricks, leaders, bonusPoints,
-} from "./scoring.js?v=4";
-import { ICONS, initials } from "./icons.js?v=4";
+} from "./scoring.js?v=6";
+import { ICONS, initials } from "./icons.js?v=6";
 
 // ---------- Firebase ----------
 const fbApp = initializeApp(firebaseConfig);
@@ -253,6 +253,7 @@ app.addEventListener("click", e => {
       createRoom(ui.setupPlayers.slice(), ui.setupRounds, ui.setupAbilities); break;
     }
     case "tab": ui.tab = v; render(); break;
+    case "vtab": ui.vtab = v; render(); break;
     case "modal": ui.modal = v; ui.error = ""; render(); if (v === "qr") drawQR(); break;
     case "close": ui.modal = null; ui.editIdx = null; ui.editDraft = null; render(); break;
     case "bid": actBid(+v); break;
@@ -493,15 +494,23 @@ function viewRoom() {
   const err = ui.error ? `<div class="err">${esc(ui.error)}</div>` : "";
 
   if (!host) {
-    return `<div class="page">${top}${err}${game.phase === "draw" ? viewDraw(false) : game.phase === "finished" ? viewWinner() : viewCurrentBids()}${game.rounds.length ? viewTable(false) : ""}
+    const vtab = ui.vtab || "table";
+    const vtabs = game.rounds.some(r => r.done) ? `<div class="tabs">
+      <button class="${vtab === "table" ? "on" : ""}" data-a="vtab" data-v="table">Таблиця</button>
+      <button class="${vtab === "chart" ? "on" : ""}" data-a="vtab" data-v="chart">Графік</button>
+      ${game.phase === "finished" ? `<button class="${vtab === "stats" ? "on" : ""}" data-a="vtab" data-v="stats">Статистика</button>` : ""}
+    </div>` : "";
+    const vbody = !game.rounds.length ? "" : vtab === "chart" ? viewChart() : (vtab === "stats" && game.phase === "finished") ? viewStats() : viewTable(false);
+    return `<div class="page">${top}${err}${game.phase === "draw" ? viewDraw(false) : game.phase === "finished" ? viewWinner() : viewCurrentBids()}${vtabs}${vbody}
       <button class="btn ghost small center-btn" data-a="modal" data-v="pin">Я ведучий (PIN)</button></div>`;
   }
 
   const tabs = `<div class="tabs">
       <button class="${ui.tab === "enter" ? "on" : ""}" data-a="tab" data-v="enter">Введення</button>
       <button class="${ui.tab === "table" ? "on" : ""}" data-a="tab" data-v="table">Таблиця</button>
+      <button class="${ui.tab === "chart" ? "on" : ""}" data-a="tab" data-v="chart">Графік</button>
     </div>`;
-  const body = ui.tab === "table" ? viewTable(true) : viewEntry();
+  const body = ui.tab === "table" ? viewTable(true) : ui.tab === "chart" ? viewChart() : viewEntry();
   return `<div class="page">${top}${tabs}${err}${body}</div>`;
 }
 
@@ -659,7 +668,7 @@ function viewEntry() {
   }
 
   if (game.phase === "finished") {
-    return viewWinner() + viewTable(true) + `<button class="btn big primary" data-a="restart">Нова гра з тими ж гравцями</button>`;
+    return viewWinner() + viewStats() + viewChart() + viewTable(true) + `<button class="btn big primary" data-a="restart">Нова гра з тими ж гравцями</button>`;
   }
   return "";
 }
@@ -798,4 +807,98 @@ function viewHints() {
   return `<h2>📖 Підказки</h2>
     <div class="tabs">${tabs.map(([k, t]) => `<button class="${ui.hintTab === k ? "on" : ""}" data-a="hint-tab" data-v="${k}">${t}</button>`).join("")}</div>
     <div class="hints">${body}</div>`;
+}
+
+
+// ---------- Графік ----------
+const PCOLORS = ["#e2b65a", "#5fb3d9", "#e0695a", "#6fd49a", "#c08ad9", "#f0a04b", "#c9d3dc", "#e57ab4"];
+
+function cumulative() {
+  const { perRound } = computeTotals(game);
+  const series = game.players.map(() => [0]);
+  game.rounds.forEach((r, i) => {
+    if (!r.done) return;
+    game.players.forEach((p, k) => {
+      const prev = series[k][series[k].length - 1];
+      series[k].push(prev + (perRound[i][p.id] || 0));
+    });
+  });
+  return series;
+}
+
+function niceStep(range) {
+  const raw = range / 5;
+  const pow = Math.pow(10, Math.floor(Math.log10(raw || 1)));
+  for (const m of [1, 2, 2.5, 5, 10]) if (raw <= m * pow) return m * pow;
+  return 10 * pow;
+}
+
+function viewChart() {
+  const series = cumulative();
+  const n = series[0] ? series[0].length - 1 : 0;
+  if (n < 1) return `<div class="card center muted small">Графік з'явиться після першого раунду</div>`;
+  const all = series.flat();
+  let min = Math.min(0, ...all), max = Math.max(0, ...all);
+  if (max === min) max = min + 10;
+  const step = niceStep(max - min);
+  min = Math.floor(min / step) * step; max = Math.ceil(max / step) * step;
+  const W = 340, H = 230, L = 40, R = 12, T = 12, B = 26;
+  const x = i => L + (W - L - R) * (n === 0 ? 0 : i / n);
+  const y = v => T + (H - T - B) * (1 - (v - min) / (max - min));
+  let grid = "";
+  for (let v = min; v <= max + 1e-9; v += step) {
+    grid += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? "g0" : "g"}"/>
+      <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" class="gl">${Math.round(v)}</text>`;
+  }
+  for (let i = 0; i <= n; i++) grid += `<text x="${x(i)}" y="${H - 8}" text-anchor="middle" class="gl">${i}</text>`;
+  const lines = series.map((pts, k) => {
+    const c = PCOLORS[k % PCOLORS.length];
+    const d = pts.map((v, i) => `${i ? "L" : "M"}${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+    const dots = pts.slice(1).map((v, i) => `<circle cx="${x(i + 1)}" cy="${y(v)}" r="3.2" fill="${c}"/>`).join("");
+    return `<path d="${d}" stroke="${c}" stroke-width="2.6" fill="none" stroke-linejoin="round"/>${dots}`;
+  }).join("");
+  const legend = game.players.map((p, k) =>
+    `<span class="lg"><i style="background:${PCOLORS[k % PCOLORS.length]}"></i>${esc(p.name)} <b>${series[k][n]}</b></span>`).join("");
+  return `<div class="card chart"><div class="label">Очки по раундах</div>
+    <svg viewBox="0 0 ${W} ${H}" class="chartsvg">${grid}${lines}</svg>
+    <div class="legend">${legend}</div></div>`;
+}
+
+// ---------- Статистика ----------
+function viewStats() {
+  const done = game.rounds.filter(r => r.done);
+  if (!done.length) return "";
+  const { perRound } = computeTotals(game);
+  const st = game.players.map(p => ({ p, made: 0, zeroMade: 0, best: -Infinity, worst: Infinity, bonus: 0, bestN: 0, worstN: 0 }));
+  game.rounds.forEach((r, i) => {
+    if (!r.done) return;
+    st.forEach(s => {
+      const id = s.p.id, b = r.bids[id], t = r.tricks[id], sc = perRound[i][id];
+      if (b === t) { s.made++; if (b === 0) s.zeroMade++; if (b > 0) s.bonus += bonusPoints(r.bonus[id]); }
+      if (sc > s.best) { s.best = sc; s.bestN = r.n; }
+      if (sc < s.worst) { s.worst = sc; s.worstN = r.n; }
+    });
+  });
+  const award = (icon, title, key, pick, fmt) => {
+    const vals = st.map(s => s[key]);
+    const target = pick === "max" ? Math.max(...vals) : Math.min(...vals);
+    if ((pick === "max" && target <= 0) || (pick === "min" && target >= 0)) return "";
+    const who = st.filter(s => s[key] === target).map(s => esc(s.p.name)).join(", ");
+    return `<div class="award"><span class="aw-i">${icon}</span><div><div class="aw-t">${title}</div><div class="small">${who} · ${fmt(target)}</div></div></div>`;
+  };
+  const rows = st.map(s => `<tr><th>${esc(s.p.name)}</th>
+    <td>${s.made}/${done.length}</td>
+    <td class="pos">${s.best > 0 ? "+" : ""}${s.best}<span class="rn">р.${s.bestN}</span></td>
+    <td class="${s.worst < 0 ? "neg" : "pos"}">${s.worst > 0 ? "+" : ""}${s.worst}<span class="rn">р.${s.worstN}</span></td>
+    <td>${s.bonus ? "+" + s.bonus : "—"}</td></tr>`).join("");
+  return `<div class="card stats"><div class="label">Статистика гри</div>
+    <div class="awards">
+      ${award("🎯", "Найточніший пірат", "made", "max", v => `зіграв ставок: ${v} з ${done.length}`)}
+      ${award("💰", "Мисливець за скарбами", "bonus", "max", v => `бонусів: +${v}`)}
+      ${award("💥", "Ризикова голова", "worst", "min", v => `найбільший мінус: ${v}`)}
+      ${award("🤫", "Тихий нуль", "zeroMade", "max", v => `зіграних нулів: ${v}`)}
+    </div>
+    <div class="tablewrap"><table class="score st">
+      <thead><tr><th></th><th>Ставки</th><th>Кращий</th><th>Гірший</th><th>Бонуси</th></tr></thead>
+      <tbody>${rows}</tbody></table></div></div>`;
 }

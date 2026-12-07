@@ -173,3 +173,23 @@ table.score { border-collapse: collapse; width: 100%; font-size: 15px; }
 .htext u, .hnote u { text-decoration-color: var(--gold); }
 .hsep { font: 15px var(--head); color: var(--gold); text-transform: uppercase; letter-spacing: 1px; margin: 14px 0 2px; text-align: center; }
 .hnote { font-size: 14px; color: var(--text); background: rgba(0,0,0,.25); border-radius: 10px; padding: 9px 11px; margin: 8px 0; line-height: 1.45; }
+
+/* ---------- графік ---------- */
+.chartsvg { width: 100%; height: auto; display: block; }
+.chartsvg .g { stroke: rgba(212,173,90,.15); stroke-width: 1; }
+.chartsvg .g0 { stroke: rgba(212,173,90,.45); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.chartsvg .gl { fill: var(--muted); font-size: 10px; font-family: system-ui, sans-serif; }
+.legend { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-top: 8px; font-size: 14px; }
+.lg { display: inline-flex; align-items: center; gap: 5px; }
+.lg i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+/* ---------- статистика ---------- */
+.awards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 10px; }
+.award { display: flex; gap: 8px; align-items: center; background: rgba(0,0,0,.25); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+.aw-i { font-size: 24px; }
+.aw-t { font: 14px var(--head); color: var(--gold); }
+.score.st th, .score.st td { font-size: 13px; padding: 6px 3px; }
+.score.st thead th { font-size: 12px; }
+.score.st tbody th { color: var(--text); text-align: left; width: auto; white-space: nowrap; }
+.score.st td { font-weight: 700; }
+.rn { display: block; font-size: 10px; color: var(--muted); font-weight: 400; }
