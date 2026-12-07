@@ -198,6 +198,19 @@ function actNextRound() {
   save(g);
 }
 
+// Завершити гру достроково: недограний раунд не рахується
+function actEndGame() {
+  const g = clone(game);
+  const r = curRound(g);
+  if (!r.done) {
+    if (g.phase === "review") r.done = true;
+    else g.rounds.pop();
+  }
+  g.phase = "finished"; g.step = 0;
+  ui.modal = null; ui.mode = null; ui.bonusOpen = false; ui.bonusDraft = {};
+  save(g);
+}
+
 function actRestart() {
   const g = clone(game);
   g.rounds = [newRound(1, g.players.length)];
@@ -251,6 +264,7 @@ app.addEventListener("click", e => {
     case "accept": curRound(g).done = true; g.phase = "review"; save(g); break;
     case "next-round": actNextRound(); break;
     case "restart": if (confirmInline(el)) actRestart(); break;
+    case "end-game": if (confirmInline(el)) actEndGame(); break;
     case "copy": navigator.clipboard?.writeText(roomUrl(roomCode)); el.textContent = "Скопійовано ✓"; break;
     case "share": navigator.share?.({ title: "Skull King", text: "Таблиця гри Skull King", url: roomUrl(roomCode) }); break;
     case "claim": claimHost(document.getElementById("pinInput").value.trim()); break;
@@ -431,7 +445,7 @@ function viewRoom() {
   const err = ui.error ? `<div class="err">${esc(ui.error)}</div>` : "";
 
   if (!host) {
-    return `<div class="page">${top}${err}${viewCurrentBids()}${viewTable(false)}
+    return `<div class="page">${top}${err}${game.phase === "finished" ? viewWinner() : viewCurrentBids()}${game.rounds.length ? viewTable(false) : ""}
       <button class="btn ghost small center-btn" data-a="modal" data-v="pin">Я ведучий (PIN)</button></div>`;
   }
 
@@ -567,6 +581,7 @@ function viewEntry() {
       }).join("")}</div>
       <button class="btn big primary" data-a="next-round">${last ? "🏁 Завершити гру" : "Наступний раунд →"}</button>
       <button class="btn ghost" data-a="fix">Виправити результати</button>
+      ${last ? "" : `<button class="btn ghost" data-a="end-game">🏁 Завершити гру тут</button>`}
     </div>`;
   }
 
@@ -577,6 +592,7 @@ function viewEntry() {
 }
 
 function viewWinner() {
+  if (!game.rounds.some(r => r.done)) return `<div class="winner">🏁 Гру завершено<div class="small">Жодного раунду не зіграно</div></div>`;
   const { totals } = computeTotals(game);
   const ids = leaders(game, totals);
   const names = game.players.filter(p => ids.includes(p.id)).map(p => esc(p.name)).join(", ");
@@ -624,6 +640,8 @@ function viewModal() {
     inner = `<h2>Меню ведучого</h2>
       <div class="card">PIN ведучого: <b class="pin">${esc(pin || "—")}</b>
         <div class="small muted">Щоб стати ведучим з іншого телефона: відкрити кімнату → «Я ведучий (PIN)».</div></div>
+      ${game && game.phase !== "finished" ? `<button class="btn primary" data-a="end-game">🏁 Завершити гру</button>
+      <div class="small muted">Гра закінчиться з поточними очками. Недограний раунд не рахується.</div>` : ""}
       <button class="btn" data-a="restart">Почати гру заново (ті ж гравці)</button>
       <button class="btn ghost" data-a="go-home">Вийти на головну</button>`;
   } else if (ui.modal === "pin") {
