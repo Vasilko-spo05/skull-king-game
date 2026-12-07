@@ -5,7 +5,8 @@ import { firebaseConfig } from "./firebase-config.js";
 import {
   BONUSES, MAX_ROUNDS, cardsForRound, playerRoundScore, normalizeGame,
   computeTotals, checkTricks, leaders, bonusPoints,
-} from "./scoring.js";
+} from "./scoring.js?v=3";
+import { ICONS, initials } from "./icons.js?v=3";
 
 // ---------- Firebase ----------
 const fbApp = initializeApp(firebaseConfig);
@@ -31,6 +32,11 @@ const ui = {
   error: "",
   setupPlayers: loadJSON("sk_last_players", []),
   setupRounds: MAX_ROUNDS,
+  setupAbilities: loadJSON("sk_abilities", false),
+  hintTab: "beats",
+  rascalDraft: 0,
+  drawAnimSeq: null,    // який жереб уже анімовано
+  drawAnimating: false,
 };
 
 const app = document.getElementById("app");
@@ -96,12 +102,13 @@ function newCode() {
 }
 
 function newRound(n, playersCount) {
-  return { n, cards: cardsForRound(n, playersCount), bids: {}, tricks: {}, bonus: {}, kraken: false, done: false };
+  return { n, cards: cardsForRound(n, playersCount), bids: {}, tricks: {}, bonus: {}, rascal: {}, kraken: false, done: false };
 }
 
-async function createRoom(names, totalRounds) {
+async function createRoom(names, totalRounds, abilities) {
   const players = names.map((name, i) => ({ id: "p" + (i + 1), name }));
-  const g = { players, rounds: [newRound(1, players.length)], totalRounds, phase: "bidding", step: 0, created: Date.now() };
+  const g = { players, rounds: [newRound(1, players.length)], totalRounds, phase: "draw", step: 0, created: Date.now(),
+    first: Math.floor(Math.random() * players.length), drawSeq: 1, abilities: !!abilities };
   const pin = String(Math.floor(1000 + Math.random() * 9000));
   for (let attempt = 0; attempt < 6; attempt++) {
     const code = newCode();
@@ -161,7 +168,7 @@ function actBid(v) {
 
 function actBack() {
   const g = clone(game);
-  ui.mode = null; ui.bonusOpen = false; ui.bonusDraft = {};
+  ui.mode = null; ui.bonusOpen = false; ui.bonusDraft = {}; ui.rascalDraft = 0;
   if (g.step > 0) g.step--;
   else if (g.phase === "results") { g.phase = "playing"; }
   else if (g.phase === "playing") { g.phase = "bidding"; g.step = g.players.length - 1; }
@@ -183,7 +190,9 @@ function actTook(v, withBonus) {
   r.tricks[p.id] = v;
   if (withBonus && Object.values(ui.bonusDraft).some(x => x > 0)) r.bonus[p.id] = { ...ui.bonusDraft };
   else delete r.bonus[p.id];
-  ui.mode = null; ui.bonusOpen = false; ui.bonusDraft = {};
+  if (g.abilities && ui.rascalDraft > 0) r.rascal[p.id] = ui.rascalDraft;
+  else delete r.rascal[p.id];
+  ui.mode = null; ui.bonusOpen = false; ui.bonusDraft = {}; ui.rascalDraft = 0;
   g.step++;
   finishResultsIfDone(g);
   save(g);
@@ -214,7 +223,8 @@ function actEndGame() {
 function actRestart() {
   const g = clone(game);
   g.rounds = [newRound(1, g.players.length)];
-  g.phase = "bidding"; g.step = 0; g.created = Date.now();
+  g.phase = "draw"; g.step = 0; g.created = Date.now();
+  g.first = Math.floor(Math.random() * g.players.length); g.drawSeq = (g.drawSeq || 0) + 1;
   ui.modal = null;
   save(g);
 }
@@ -240,12 +250,18 @@ app.addEventListener("click", e => {
     case "rounds": ui.setupRounds = +v; render(); break;
     case "start": {
       if (ui.setupPlayers.length < 2) { ui.error = "Потрібно щонайменше 2 гравці"; render(); break; }
-      createRoom(ui.setupPlayers.slice(), ui.setupRounds); break;
+      createRoom(ui.setupPlayers.slice(), ui.setupRounds, ui.setupAbilities); break;
     }
     case "tab": ui.tab = v; render(); break;
     case "modal": ui.modal = v; ui.error = ""; render(); if (v === "qr") drawQR(); break;
     case "close": ui.modal = null; ui.editIdx = null; ui.editDraft = null; render(); break;
     case "bid": actBid(+v); break;
+    case "reroll": if (!ui.drawAnimating) { g.first = Math.floor(Math.random() * g.players.length); g.drawSeq++; save(g); } break;
+    case "draw-start": if (!ui.drawAnimating) { g.phase = "bidding"; g.step = 0; save(g); } break;
+    case "hint-tab": ui.hintTab = v; render(); break;
+    case "rascal": ui.rascalDraft = ui.rascalDraft === +v ? 0 : +v; render(); break;
+    case "abilities": ui.setupAbilities = !ui.setupAbilities; saveJSON("sk_abilities", ui.setupAbilities); render(); break;
+    case "ed-rascal": { const cur = ui.editDraft.rascal[v] || 0; ui.editDraft.rascal[v] = cur === 0 ? 10 : cur === 10 ? 20 : 0; render(); break; }
     case "back": actBack(); break;
     case "to-results": g.phase = "results"; g.step = 0; save(g); break;
     case "edit-bids": g.phase = "bidding"; g.step = 0; save(g); break;
@@ -308,6 +324,7 @@ function openEdit(idx) {
   const r = game.rounds[idx];
   ui.editIdx = idx;
   ui.editDraft = clone(r);
+  ui.editDraft.rascal = ui.editDraft.rascal || {};
   for (const p of game.players) {
     if (ui.editDraft.bids[p.id] == null) ui.editDraft.bids[p.id] = 0;
     if (ui.editDraft.tricks[p.id] == null) ui.editDraft.tricks[p.id] = ui.editDraft.bids[p.id];
@@ -361,6 +378,29 @@ function render() {
   if (ui.modal) html += viewModal();
   app.innerHTML = html;
   if (ui.modal === "qr") drawQR();
+  if (game && game.phase === "draw" && ui.screen === "room" && game.drawSeq !== ui.drawAnimSeq) animateDraw();
+}
+
+// Анімація жеребкування: імена прокручуються й зупиняються на g.first
+function animateDraw() {
+  ui.drawAnimSeq = game.drawSeq;
+  ui.drawAnimating = true;
+  const names = game.players.map(p => p.name);
+  const target = game.first;
+  const total = 22 + Math.floor(Math.random() * 4);
+  let i = 0, idx = Math.floor(Math.random() * names.length);
+  render();
+  const tick = () => {
+    const el = document.getElementById("drawName");
+    if (!game || game.phase !== "draw") { ui.drawAnimating = false; return; }
+    i++;
+    const left = total - i;
+    idx = left <= 0 ? target : (idx + 1) % names.length;
+    if (el) { el.textContent = names[idx]; el.classList.toggle("spin", left > 0); }
+    if (left > 0) setTimeout(tick, 50 + Math.pow(Math.max(0, i - total + 12), 2) * 6);
+    else { ui.drawAnimating = false; render(); }
+  };
+  setTimeout(tick, 60);
 }
 
 function viewHome() {
@@ -379,6 +419,7 @@ function viewHome() {
         <button class="btn" data-a="join">Відкрити</button>
       </div>
     </div>
+    <button class="btn ghost" data-a="modal" data-v="hints">📖 Підказки: що що б'є</button>
     ${ui.error ? `<div class="err">${esc(ui.error)}</div>` : ""}
   </div>`;
 }
@@ -407,6 +448,10 @@ function viewSetup() {
           `<button class="num ${ui.setupRounds === n ? "sel" : ""}" data-a="rounds" data-v="${n}">${n}</button>`).join("")}
       </div>
     </div>
+    <div class="card toggle" data-a="abilities">
+      <div><div>🏴‍☠️ Здібності піратів</div><div class="small muted">Додає кнопку ставки Раскала (0 / 10 / 20)</div></div>
+      <span class="sw ${ui.setupAbilities ? "on" : ""}"><i></i></span>
+    </div>
     ${ui.error ? `<div class="err">${esc(ui.error)}</div>` : ""}
     <button class="btn big primary" data-a="start">Почати гру ☠️</button>
   </div>`;
@@ -416,6 +461,7 @@ function statusLine() {
   const r = curRound(game);
   const who = game.players[game.step]?.name || "";
   switch (game.phase) {
+    case "draw": return "🎲 жеребкування";
     case "bidding": return `Раунд ${r.n}/${game.totalRounds} · ставки${who ? " — " + esc(who) : ""}`;
     case "playing": return `Раунд ${r.n}/${game.totalRounds} · розіграш`;
     case "results": return `Раунд ${r.n}/${game.totalRounds} · результати${who ? " — " + esc(who) : ""}`;
@@ -438,6 +484,7 @@ function viewRoom() {
       <div class="tcenter"><b>Кімната ${esc(roomCode)}</b><div class="small muted">${statusLine()}</div></div>
       <span class="tright">
         ${!online ? `<span class="badge off">офлайн</span>` : ""}
+        <button class="btn ghost" data-a="modal" data-v="hints" title="Підказки">📖</button>
         <button class="btn ghost" data-a="modal" data-v="qr">QR</button>
         ${host ? `<button class="btn ghost" data-a="modal" data-v="menu">☰</button>` : ""}
       </span>
@@ -445,7 +492,7 @@ function viewRoom() {
   const err = ui.error ? `<div class="err">${esc(ui.error)}</div>` : "";
 
   if (!host) {
-    return `<div class="page">${top}${err}${game.phase === "finished" ? viewWinner() : viewCurrentBids()}${game.rounds.length ? viewTable(false) : ""}
+    return `<div class="page">${top}${err}${game.phase === "draw" ? viewDraw(false) : game.phase === "finished" ? viewWinner() : viewCurrentBids()}${game.rounds.length ? viewTable(false) : ""}
       <button class="btn ghost small center-btn" data-a="modal" data-v="pin">Я ведучий (PIN)</button></div>`;
   }
 
@@ -464,7 +511,25 @@ function viewCurrentBids() {
     const b = r.bids[p.id];
     return `<div class="chip">${esc(p.name)}: <b>${b == null ? "…" : b}</b></div>`;
   }).join("");
-  return `<div class="card"><div class="label">Ставки раунду ${r.n} (карт: ${r.cards})</div><div class="chips">${items}</div></div>`;
+  return `<div class="card"><div class="label">Ставки раунду ${r.n} (карт: ${r.cards})</div><div class="chips">${items}</div>${firstLine(r)}</div>`;
+}
+
+function firstLine(r) {
+  if (r.n !== 1 || game.first == null || !game.players[game.first]) return "";
+  return `<div class="firstline">🎲 Першим ходить: <b>${esc(game.players[game.first].name)}</b></div>`;
+}
+
+function viewDraw(host) {
+  const name = game.players[game.first]?.name || "";
+  const shown = ui.drawAnimating ? (game.players[0]?.name || "") : name;
+  return `<div class="entry draw">
+    <div class="round-h">🎲 Жеребкування</div>
+    <div class="sub muted">Хто ходить першим?</div>
+    <div class="drawbox"><div id="drawName" class="drawname ${ui.drawAnimating ? "spin" : "win"}">${esc(shown)}</div></div>
+    ${!ui.drawAnimating ? `<div class="sub">Першим ходить <b>${esc(name)}</b> 🏴‍☠️</div>` : `<div class="sub muted">…</div>`}
+    ${host ? `<button class="btn big primary" data-a="draw-start" ${ui.drawAnimating ? "disabled" : ""}>Почати!</button>
+      <button class="btn" data-a="reroll" ${ui.drawAnimating ? "disabled" : ""}>🎲 Перекинути</button>` : ""}
+  </div>`;
 }
 
 function progressDots() {
@@ -476,10 +541,13 @@ function viewEntry() {
   const r = curRound(game);
   const p = game.players[game.step];
 
+  if (game.phase === "draw") return viewDraw(true);
+
   if (game.phase === "bidding") {
     const cur = r.bids[p.id];
     return `<div class="entry">
       <div class="round-h">Раунд ${r.n} · карт: ${r.cards}</div>
+      ${firstLine(r)}
       ${progressDots()}
       <div class="who">${esc(p.name)}</div>
       <div class="sub muted">Скільки взяток візьме?</div>
@@ -495,6 +563,7 @@ function viewEntry() {
     return `<div class="entry">
       <div class="round-h">Раунд ${r.n} · карт: ${r.cards}</div>
       <div class="sub">Ставки прийнято. Йо-хо-хо! 🏴‍☠️</div>
+      ${firstLine(r)}
       <div class="bidlist">${game.players.map(pl => `<div><span>${esc(pl.name)}</span><b>${r.bids[pl.id]}</b></div>`).join("")}</div>
       <button class="btn big primary" data-a="to-results">Раунд зіграно → результати</button>
       <button class="btn ghost" data-a="edit-bids">Змінити ставки</button>
@@ -547,6 +616,9 @@ function viewEntry() {
       </div>
       ${picker}
       ${hint}
+      ${game.abilities ? `<div class="rascal"><span>${ICONS.dice} Раскал:</span>
+        ${[10, 20].map(x => `<button class="btn small ${ui.rascalDraft === x ? "on" : ""}" data-a="rascal" data-v="${x}">${x}</button>`).join("")}
+        <span class="small muted rnote">${ui.rascalDraft ? "зіграв +" + ui.rascalDraft + " / ні −" + ui.rascalDraft : "не ставив"}</span></div>` : ""}
       <button class="btn ghost" data-a="back">← Назад</button>
     </div>`;
   }
@@ -575,8 +647,8 @@ function viewEntry() {
     return `<div class="entry">
       <div class="round-h">Раунд ${r.n} · підсумок ${r.kraken ? "🐙" : ""}</div>
       <div class="review">${game.players.map(pl => {
-        const s = playerRoundScore(r.bids[pl.id], r.tricks[pl.id], r.cards, r.bonus[pl.id]);
-        return `<div class="rv"><span>${esc(pl.name)}</span><span class="muted small">${r.bids[pl.id]}/${r.tricks[pl.id]}</span>
+        const s = playerRoundScore(r.bids[pl.id], r.tricks[pl.id], r.cards, r.bonus[pl.id], r.rascal[pl.id]);
+        return `<div class="rv"><span>${esc(pl.name)}</span><span class="muted small">${r.bids[pl.id]}/${r.tricks[pl.id]}${r.rascal[pl.id] ? " 🎲" : ""}</span>
           <b class="${s >= 0 ? "pos" : "neg"}">${s > 0 ? "+" : ""}${s}</b><span class="tot">${totals[pl.id]}</span></div>`;
       }).join("")}</div>
       <button class="btn big primary" data-a="next-round">${last ? "🏁 Завершити гру" : "Наступний раунд →"}</button>
@@ -610,7 +682,7 @@ function viewTable(host) {
       if (!r.done) return `<td class="pending">${b == null ? "" : `<span class="bt">${b}</span>`}</td>`;
       const bonus = bonusPoints(r.bonus[p.id]);
       return `<td><div class="${s >= 0 ? "pos" : "neg"}">${s > 0 ? "+" : ""}${s}</div>
-        <div class="bt">${b}/${t}${bonus && t === b && b > 0 ? " ⭐" : ""}</div></td>`;
+        <div class="bt">${b}/${t}${bonus && t === b && b > 0 ? " ⭐" : ""}${r.rascal[p.id] ? " 🎲" : ""}</div></td>`;
     }).join("");
     return `<tr ${host && r.done ? `data-a="edit-round" data-v="${i}" class="tap"` : ""}><th>${r.n}${r.kraken ? "🐙" : ""}</th>${cells}</tr>`;
   }).join("");
@@ -644,6 +716,8 @@ function viewModal() {
       <div class="small muted">Гра закінчиться з поточними очками. Недограний раунд не рахується.</div>` : ""}
       <button class="btn" data-a="restart">Почати гру заново (ті ж гравці)</button>
       <button class="btn ghost" data-a="go-home">Вийти на головну</button>`;
+  } else if (ui.modal === "hints") {
+    inner = viewHints();
   } else if (ui.modal === "pin") {
     inner = `<h2>Стати ведучим</h2>
       <input id="pinInput" inputmode="numeric" maxlength="4" placeholder="PIN" autocomplete="off">
@@ -656,11 +730,12 @@ function viewModal() {
         const b = r.bids[p.id], t = r.tricks[p.id];
         const made = b === t && b > 0;
         return `<div class="edp">
-          <div class="edname">${esc(p.name)} <span class="small">${playerRoundScore(b, t, r.cards, r.bonus[p.id])}</span></div>
+          <div class="edname">${esc(p.name)} <span class="small">${playerRoundScore(b, t, r.cards, r.bonus[p.id], r.rascal[p.id])}</span></div>
           <div class="edrow"><span>Ставка</span><div class="stepper">
             <button data-a="ed" data-v="bid:${p.id}:-1">−</button><b>${b}</b><button data-a="ed" data-v="bid:${p.id}:1">+</button></div></div>
           <div class="edrow"><span>Взяв</span><div class="stepper">
             <button data-a="ed" data-v="tricks:${p.id}:-1">−</button><b>${t}</b><button data-a="ed" data-v="tricks:${p.id}:1">+</button></div></div>
+          ${game.abilities ? `<div class="edrow small"><span>🎲 Раскал</span><button class="btn small" data-a="ed-rascal" data-v="${p.id}">${r.rascal[p.id] || 0}</button></div>` : ""}
           ${made ? BONUSES.map(bd => `<div class="edrow small"><span>${bd.icon} ${bd.label}</span><div class="stepper">
             <button data-a="ed" data-v="${bd.key}:${p.id}:-1">−</button><b>${(r.bonus[p.id] || {})[bd.key] || 0}</b><button data-a="ed" data-v="${bd.key}:${p.id}:1">+</button></div></div>`).join("") : ""}
         </div>`;
@@ -670,4 +745,59 @@ function viewModal() {
   }
   return `<div class="overlay"><div class="modal">
     <button class="x" data-a="close">✕</button>${inner}</div></div>`;
+}
+
+
+// ---------- Підказки ----------
+function hintRow(icon, title, text) {
+  return `<div class="hrow">${icon}<div><div class="htitle">${title}</div><div class="htext">${text}</div></div></div>`;
+}
+
+function viewHints() {
+  const tabs = [["beats", "Що що б'є"], ["pirates", "Пірати"], ["points", "Очки"]];
+  let body = "";
+  if (ui.hintTab === "beats") {
+    body = `
+      ${hintRow(ICONS.king, "Skull King", "Б'є всі карти, <u>крім</u> русалок.")}
+      ${hintRow(ICONS.pirate, "Пірати", "Б'ють усі карти, <u>крім</u> Skull King.")}
+      ${hintRow(ICONS.mermaid, "Русалки", "Б'ють усі числові карти <u>і</u> Skull King.")}
+      ${hintRow(ICONS.trump, "Козир (чорна масть)", "Б'є всі звичайні масті. Серед козирів перемагає старший.")}
+      ${hintRow(`<span class="ico3">${ICONS.green}${ICONS.yellow}${ICONS.purple}</span>`, "Звичайні масті", "Перемагає старша карта <u>тієї масті, з якої зайшли</u>.")}
+      ${hintRow(ICONS.escape, "Втечі", "Програють усім картам, навіть втечам, зіграним раніше.")}
+      ${hintRow(ICONS.tigress, "Тигриця", "Або втеча, або пірат. Оголошуєш, коли кладеш.")}
+      <div class="hsep">Розширені правила</div>
+      ${hintRow(ICONS.kraken, "Кракен", "Взятку скидають. Наступним ходить гравець ліворуч від того, хто зіграв Кракена.")}
+      ${hintRow(ICONS.whale, "Білий кит", "Перемагає найбільша цифра. Масті та спецкарти не мають значення.")}
+      <div class="hnote">Якщо Кракен і Білий кит в одній взятці — діє лише той, кого зіграли <u>другим</u>. Перший програє і стає втечею.</div>
+      <div class="hsep">Корисно знати</div>
+      <div class="hnote">• Треба ходити в масть, з якої зайшли, якщо вона є. Спецкарти можна класти будь-коли.<br>
+      • Зайшли козирем (чорною) — усі кладуть чорну, якщо вона є. Немає чорної — будь-яку карту.<br>
+      • Зайшли кольоровою мастю — не можна «перебивати» чорною, якщо маєш ту масть.<br>
+      • Якщо зайшли спецкартою — масті немає, кожен кладе що хоче.<br>
+      • Дві однакові спецкарти (два пірати, дві русалки) — перемагає та, що зіграна першою.<br>
+      • Skull King + пірат + русалка в одній взятці — завжди перемагає русалка.</div>`;
+  } else if (ui.hintTab === "pirates") {
+    body = `
+      <div class="hnote">Здібність діє, лише якщо ти <u>виграв взятку цим піратом</u>. Використовується одразу і не переходить у наступний раунд.</div>
+      ${hintRow(initials("Ро", "#7a2f4a"), "Розі Д'Лейні", "Обираєш, хто ходить наступним — <u>включно з собою</u>.")}
+      ${hintRow(initials("Ра", "#7a5418"), "Раскал з Роатану", "Ставиш 0, 10 або 20 очок. Ставка зіграла ✓ — додаєш, ні ✗ — віднімаєш." + (game?.abilities ? " (кнопка «Раскал» у результатах)" : ""))}
+      ${hintRow(initials("Бе", "#2f4f7a"), "Бендт Бандит", "Береш 2 карти з колоди, потім скидаєш 2 карти з руки.")}
+      ${hintRow(initials("Ху", "#2f6a4a"), "Хуаніта Джейд", "Переглядаєш карти, що лишились у колоді, — бачиш, чого немає в грі.")}
+      ${hintRow(initials("Га", "#3d4a6a"), "Гаррі Велетень", "Змінюєш свою ставку на +1 або −1, або лишаєш як є.")}
+      <div class="hnote">Здібності не можна використати на <u>останній взятці</u> раунду. За офіційними роз'ясненнями авторів, виняток — Гаррі: його можна і після останньої взятки.</div>`;
+  } else {
+    body = `
+      <div class="hnote"><b>Ставка 1 і більше:</b> зіграв точно — +20 за кожну взятку; не зіграв — −10 за кожну взятку різниці.<br>
+      <b>Ставка 0:</b> зіграв — +10 × кількість карт у раунді; не зіграв — −10 × кількість карт.</div>
+      <div class="hsep">Бонусні очки</div>
+      ${hintRow(`<span class="ico3">${ICONS.green}${ICONS.yellow}${ICONS.purple}</span>`, "Звичайні 14-ки", "+10 за кожну у взятці, яку ти виграв.")}
+      ${hintRow(ICONS.trump, "Козирна 14-ка", "+20 за кожну у взятці, яку ти виграв.")}
+      ${hintRow(ICONS.mermaid, "Русалка", "+20 за кожну, яку забрав пірат.")}
+      ${hintRow(ICONS.pirate, "Пірат", "+30 за кожного, якого забрав Skull King.")}
+      ${hintRow(ICONS.king, "Skull King", "+40, коли його забрала русалка.")}
+      <div class="hnote">Бонуси нараховуються, лише якщо ставка зіграла точно.</div>`;
+  }
+  return `<h2>📖 Підказки</h2>
+    <div class="tabs">${tabs.map(([k, t]) => `<button class="${ui.hintTab === k ? "on" : ""}" data-a="hint-tab" data-v="${k}">${t}</button>`).join("")}</div>
+    <div class="hints">${body}</div>`;
 }

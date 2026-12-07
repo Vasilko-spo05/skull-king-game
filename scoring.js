@@ -26,11 +26,16 @@ export function bonusPoints(b) {
 }
 
 // Очки одного гравця за раунд
-export function playerRoundScore(bid, took, cards, bonus) {
+// rascal — додаткова ставка Раскала (0/10/20): зіграв — додається, ні — віднімається
+export function playerRoundScore(bid, took, cards, bonus, rascal) {
   if (bid == null || took == null) return null;
-  if (bid === 0) return took === 0 ? 10 * cards : -10 * cards;
-  if (took === bid) return 20 * bid + bonusPoints(bonus);
-  return -10 * Math.abs(took - bid);
+  const made = took === bid;
+  const r = Number(rascal) || 0;
+  let s;
+  if (bid === 0) s = made ? 10 * cards : -10 * cards;
+  else if (made) s = 20 * bid + bonusPoints(bonus);
+  else s = -10 * Math.abs(took - bid);
+  return s + (made ? r : -r);
 }
 
 // Нормалізує стан, який прийшов із Firebase (порожні масиви/об'єкти там зникають)
@@ -45,6 +50,7 @@ export function normalizeGame(g) {
     bids: r.bids || {},
     tricks: r.tricks || {},
     bonus: r.bonus || {},
+    rascal: r.rascal || {},
     kraken: !!r.kraken,
     done: !!r.done,
   }));
@@ -52,8 +58,11 @@ export function normalizeGame(g) {
     players,
     rounds,
     totalRounds: g.totalRounds || MAX_ROUNDS,
-    phase: g.phase || "setup",   // setup | bidding | playing | results | review | finished
+    phase: g.phase || "setup",   // draw | bidding | playing | results | check | review | finished
     step: g.step || 0,
+    first: g.first ?? null,
+    drawSeq: g.drawSeq || 0,
+    abilities: !!g.abilities,
     created: g.created || null,
   };
 }
@@ -66,7 +75,7 @@ export function computeTotals(game) {
   for (const r of game.rounds) {
     const row = {};
     for (const p of game.players) {
-      const s = r.done ? playerRoundScore(r.bids[p.id], r.tricks[p.id], r.cards, r.bonus[p.id]) : null;
+      const s = r.done ? playerRoundScore(r.bids[p.id], r.tricks[p.id], r.cards, r.bonus[p.id], r.rascal[p.id]) : null;
       row[p.id] = s;
       if (s != null) totals[p.id] += s;
     }

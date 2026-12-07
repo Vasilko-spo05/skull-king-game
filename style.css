@@ -134,3 +134,42 @@ table.score { border-collapse: collapse; width: 100%; font-size: 15px; }
 .edp { background: var(--card2); border-radius: 12px; padding: 8px 10px; margin: 8px 0; text-align: left; }
 .edname { font-weight: 700; margin-bottom: 4px; display: flex; justify-content: space-between; }
 .edrow { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+
+/* ---------- жеребкування ---------- */
+.drawbox { margin: 18px auto; padding: 26px 10px; max-width: 360px; border-radius: 18px; border: 2px solid var(--gold2);
+  background: radial-gradient(ellipse at center, rgba(120,72,30,.6), rgba(30,18,8,.9)); box-shadow: inset 0 0 30px rgba(0,0,0,.6), 0 6px 18px rgba(0,0,0,.5); }
+.drawname { font: 44px/1.2 var(--head); color: var(--text); min-height: 54px; word-break: break-word; }
+.drawname.spin { opacity: .85; filter: blur(.3px); }
+.drawname.win { color: var(--gold); text-shadow: 0 0 22px rgba(226,182,90,.6); animation: pop .5s ease-out; }
+@keyframes pop { 0% { transform: scale(.7); } 60% { transform: scale(1.15); } 100% { transform: scale(1); } }
+.btn[disabled] { opacity: .45; pointer-events: none; }
+.firstline { margin-top: 8px; color: var(--gold); font-size: 15px; }
+.entry .firstline { margin: 2px 0 6px; }
+
+/* ---------- Раскал ---------- */
+.rascal { display: flex; align-items: center; justify-content: center; gap: 4px; flex-wrap: wrap; margin: 10px 0 2px; }
+.rascal > span:first-child { display: inline-flex; align-items: center; gap: 4px; }
+.rascal .ico { width: 30px; height: 30px; }
+.rascal .rnote { width: 100%; text-align: center; margin-top: 4px; }
+.rascal .btn.small { min-width: 56px; }
+
+/* ---------- перемикач у налаштуваннях ---------- */
+.card.toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+.sw { width: 50px; height: 28px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); position: relative; flex: none; transition: .2s; }
+.sw i { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--muted); transition: .2s; }
+.sw.on { background: var(--gold2); }
+.sw.on i { left: 25px; background: #f4e6c8; }
+
+/* ---------- підказки ---------- */
+.ico { width: 48px; height: 48px; flex: none; filter: drop-shadow(0 2px 3px rgba(0,0,0,.5)); }
+.ico3 { display: inline-flex; flex: none; width: 84px; }
+.ico3 .ico { width: 40px; height: 40px; }
+.ico3 .ico + .ico { margin-left: -16px; }
+.hints { text-align: left; max-height: 62vh; overflow-y: auto; padding-right: 2px; }
+.modal .tabs button { font-size: 14px; padding: 9px 4px; }
+.hrow { display: flex; gap: 12px; align-items: center; padding: 9px 4px; border-bottom: 1px solid var(--line); }
+.htitle { font: 17px var(--head); color: var(--gold); }
+.htext { font-size: 15px; }
+.htext u, .hnote u { text-decoration-color: var(--gold); }
+.hsep { font: 15px var(--head); color: var(--gold); text-transform: uppercase; letter-spacing: 1px; margin: 14px 0 2px; text-align: center; }
+.hnote { font-size: 14px; color: var(--text); background: rgba(0,0,0,.25); border-radius: 10px; padding: 9px 11px; margin: 8px 0; line-height: 1.45; }
