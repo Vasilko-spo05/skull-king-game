@@ -16,7 +16,7 @@ body::before { content: ""; position: fixed; inset: 0; z-index: -2;
 body::after { content: ""; position: fixed; inset: 0; z-index: -1; pointer-events: none;
   background: url(bg.svg) center 45% / min(92vw, 640px) no-repeat; opacity: .55;
   box-shadow: inset 0 0 0 1px rgba(212,173,90,.25), inset 0 0 0 7px rgba(0,0,0,.25), inset 0 0 0 8px rgba(212,173,90,.18), inset 0 0 120px rgba(0,0,0,.7); }
-#app { max-width: 560px; margin: 0 auto; padding: 12px 12px calc(24px + env(safe-area-inset-bottom)); }
+#app { max-width: 560px; margin: 0 auto; padding: calc(12px + env(safe-area-inset-top)) 12px calc(24px + env(safe-area-inset-bottom)); }
 button { font: inherit; color: inherit; cursor: pointer; }
 input { font: inherit; color: var(--text); background: var(--card2); border: 1px solid var(--line);
   border-radius: 10px; padding: 12px; width: 100%; outline: none; }

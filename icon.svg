@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="40%" r="75%">
+      <stop offset="0" stop-color="#5a3518"/>
+      <stop offset=".6" stop-color="#2e1a0b"/>
+      <stop offset="1" stop-color="#140b05"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f6d888"/>
+      <stop offset=".5" stop-color="#d9a849"/>
+      <stop offset="1" stop-color="#9c6d22"/>
+    </linearGradient>
+    <linearGradient id="bone" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbf3df"/>
+      <stop offset="1" stop-color="#d9c8a2"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f2f0ea"/>
+      <stop offset="1" stop-color="#a9adb3"/>
+    </linearGradient>
+  </defs>
+  <!-- фон -->
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <!-- медальйон -->
+  <circle cx="256" cy="256" r="214" fill="none" stroke="url(#gold)" stroke-width="16"/>
+  <circle cx="256" cy="256" r="190" fill="none" stroke="#c9963f" stroke-width="3" stroke-dasharray="6 10" opacity=".8"/>
+  <!-- шаблі -->
+  <g stroke-linecap="round">
+    <path d="M128 392 Q230 290 372 130" stroke="url(#blade)" stroke-width="20" fill="none"/>
+    <path d="M384 392 Q282 290 140 130" stroke="url(#blade)" stroke-width="20" fill="none"/>
+    <path d="M104 356 L162 414" stroke="url(#gold)" stroke-width="18"/>
+    <path d="M408 356 L350 414" stroke="url(#gold)" stroke-width="18"/>
+    <path d="M128 392 L98 422" stroke="#6b4217" stroke-width="18"/>
+    <path d="M384 392 L414 422" stroke="#6b4217" stroke-width="18"/>
+    <circle cx="92" cy="428" r="13" fill="url(#gold)"/>
+    <circle cx="420" cy="428" r="13" fill="url(#gold)"/>
+  </g>
+  <!-- череп -->
+  <g>
+    <path d="M256 128 C186 128 150 176 150 232 C150 270 168 296 194 310 L194 346 C194 358 204 366 216 366 L296 366 C308 366 318 358 318 346 L318 310 C344 296 362 270 362 232 C362 176 326 128 256 128 Z"
+      fill="url(#bone)" stroke="#6b4217" stroke-width="6"/>
+    <ellipse cx="210" cy="244" rx="30" ry="34" fill="#1d1108"/>
+    <ellipse cx="302" cy="244" rx="30" ry="34" fill="#1d1108"/>
+    <path d="M256 284 L240 314 L272 314 Z" fill="#1d1108"/>
+    <path d="M226 334 V366 M256 334 V366 M286 334 V366" stroke="#6b4217" stroke-width="6"/>
+    <circle cx="214" cy="236" r="7" fill="#e2b65a" opacity=".85"/>
+    <circle cx="306" cy="236" r="7" fill="#e2b65a" opacity=".85"/>
+  </g>
+</svg>
