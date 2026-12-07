@@ -5,8 +5,8 @@ import { firebaseConfig } from "./firebase-config.js";
 import {
   BONUSES, MAX_ROUNDS, cardsForRound, playerRoundScore, normalizeGame,
   computeTotals, checkTricks, leaders, bonusPoints,
-} from "./scoring.js?v=3";
-import { ICONS, initials } from "./icons.js?v=3";
+} from "./scoring.js?v=4";
+import { ICONS, initials } from "./icons.js?v=4";
 
 // ---------- Firebase ----------
 const fbApp = initializeApp(firebaseConfig);
@@ -260,6 +260,7 @@ app.addEventListener("click", e => {
     case "draw-start": if (!ui.drawAnimating) { g.phase = "bidding"; g.step = 0; save(g); } break;
     case "hint-tab": ui.hintTab = v; render(); break;
     case "rascal": ui.rascalDraft = ui.rascalDraft === +v ? 0 : +v; render(); break;
+    case "abilities-game": if (g) { g.abilities = !g.abilities; saveJSON("sk_abilities", g.abilities); save(g); } break;
     case "abilities": ui.setupAbilities = !ui.setupAbilities; saveJSON("sk_abilities", ui.setupAbilities); render(); break;
     case "ed-rascal": { const cur = ui.editDraft.rascal[v] || 0; ui.editDraft.rascal[v] = cur === 0 ? 10 : cur === 10 ? 20 : 0; render(); break; }
     case "back": actBack(); break;
@@ -419,7 +420,7 @@ function viewHome() {
         <button class="btn" data-a="join">Відкрити</button>
       </div>
     </div>
-    <button class="btn ghost" data-a="modal" data-v="hints">📖 Підказки: що що б'є</button>
+    <button class="btn ghost" data-a="modal" data-v="hints">📖 Підказки</button>
     ${ui.error ? `<div class="err">${esc(ui.error)}</div>` : ""}
   </div>`;
 }
@@ -449,7 +450,7 @@ function viewSetup() {
       </div>
     </div>
     <div class="card toggle" data-a="abilities">
-      <div><div>🏴‍☠️ Здібності піратів</div><div class="small muted">Додає кнопку ставки Раскала (0 / 10 / 20)</div></div>
+      <div><div>🏴‍☠️ Здібності піратів</div><div class="small muted">Додає кнопку ставки Rascal (0 / 10 / 20)</div></div>
       <span class="sw ${ui.setupAbilities ? "on" : ""}"><i></i></span>
     </div>
     ${ui.error ? `<div class="err">${esc(ui.error)}</div>` : ""}
@@ -616,7 +617,7 @@ function viewEntry() {
       </div>
       ${picker}
       ${hint}
-      ${game.abilities ? `<div class="rascal"><span>${ICONS.dice} Раскал:</span>
+      ${game.abilities ? `<div class="rascal"><span>${ICONS.dice} Rascal:</span>
         ${[10, 20].map(x => `<button class="btn small ${ui.rascalDraft === x ? "on" : ""}" data-a="rascal" data-v="${x}">${x}</button>`).join("")}
         <span class="small muted rnote">${ui.rascalDraft ? "зіграв +" + ui.rascalDraft + " / ні −" + ui.rascalDraft : "не ставив"}</span></div>` : ""}
       <button class="btn ghost" data-a="back">← Назад</button>
@@ -714,6 +715,10 @@ function viewModal() {
         <div class="small muted">Щоб стати ведучим з іншого телефона: відкрити кімнату → «Я ведучий (PIN)».</div></div>
       ${game && game.phase !== "finished" ? `<button class="btn primary" data-a="end-game">🏁 Завершити гру</button>
       <div class="small muted">Гра закінчиться з поточними очками. Недограний раунд не рахується.</div>` : ""}
+      <div class="card toggle" data-a="abilities-game">
+        <div><div>🏴‍☠️ Здібності піратів</div><div class="small muted">Кнопка ставки Rascal (10 / 20) у результатах</div></div>
+        <span class="sw ${game && game.abilities ? "on" : ""}"><i></i></span>
+      </div>
       <button class="btn" data-a="restart">Почати гру заново (ті ж гравці)</button>
       <button class="btn ghost" data-a="go-home">Вийти на головну</button>`;
   } else if (ui.modal === "hints") {
@@ -735,7 +740,7 @@ function viewModal() {
             <button data-a="ed" data-v="bid:${p.id}:-1">−</button><b>${b}</b><button data-a="ed" data-v="bid:${p.id}:1">+</button></div></div>
           <div class="edrow"><span>Взяв</span><div class="stepper">
             <button data-a="ed" data-v="tricks:${p.id}:-1">−</button><b>${t}</b><button data-a="ed" data-v="tricks:${p.id}:1">+</button></div></div>
-          ${game.abilities ? `<div class="edrow small"><span>🎲 Раскал</span><button class="btn small" data-a="ed-rascal" data-v="${p.id}">${r.rascal[p.id] || 0}</button></div>` : ""}
+          ${game.abilities ? `<div class="edrow small"><span>🎲 Rascal</span><button class="btn small" data-a="ed-rascal" data-v="${p.id}">${r.rascal[p.id] || 0}</button></div>` : ""}
           ${made ? BONUSES.map(bd => `<div class="edrow small"><span>${bd.icon} ${bd.label}</span><div class="stepper">
             <button data-a="ed" data-v="${bd.key}:${p.id}:-1">−</button><b>${(r.bonus[p.id] || {})[bd.key] || 0}</b><button data-a="ed" data-v="${bd.key}:${p.id}:1">+</button></div></div>`).join("") : ""}
         </div>`;
@@ -768,23 +773,16 @@ function viewHints() {
       <div class="hsep">Розширені правила</div>
       ${hintRow(ICONS.kraken, "Кракен", "Взятку скидають. Наступним ходить гравець ліворуч від того, хто зіграв Кракена.")}
       ${hintRow(ICONS.whale, "Білий кит", "Перемагає найбільша цифра. Масті та спецкарти не мають значення.")}
-      <div class="hnote">Якщо Кракен і Білий кит в одній взятці — діє лише той, кого зіграли <u>другим</u>. Перший програє і стає втечею.</div>
-      <div class="hsep">Корисно знати</div>
-      <div class="hnote">• Треба ходити в масть, з якої зайшли, якщо вона є. Спецкарти можна класти будь-коли.<br>
-      • Зайшли козирем (чорною) — усі кладуть чорну, якщо вона є. Немає чорної — будь-яку карту.<br>
-      • Зайшли кольоровою мастю — не можна «перебивати» чорною, якщо маєш ту масть.<br>
-      • Якщо зайшли спецкартою — масті немає, кожен кладе що хоче.<br>
-      • Дві однакові спецкарти (два пірати, дві русалки) — перемагає та, що зіграна першою.<br>
-      • Skull King + пірат + русалка в одній взятці — завжди перемагає русалка.</div>`;
+      <div class="hnote">Якщо Кракен і Білий кит в одній взятці — діє лише той, кого зіграли <u>другим</u>. Перший програє і стає втечею.</div>`;
   } else if (ui.hintTab === "pirates") {
     body = `
       <div class="hnote">Здібність діє, лише якщо ти <u>виграв взятку цим піратом</u>. Використовується одразу і не переходить у наступний раунд.</div>
-      ${hintRow(initials("Ро", "#7a2f4a"), "Розі Д'Лейні", "Обираєш, хто ходить наступним — <u>включно з собою</u>.")}
-      ${hintRow(initials("Ра", "#7a5418"), "Раскал з Роатану", "Ставиш 0, 10 або 20 очок. Ставка зіграла ✓ — додаєш, ні ✗ — віднімаєш." + (game?.abilities ? " (кнопка «Раскал» у результатах)" : ""))}
-      ${hintRow(initials("Бе", "#2f4f7a"), "Бендт Бандит", "Береш 2 карти з колоди, потім скидаєш 2 карти з руки.")}
-      ${hintRow(initials("Ху", "#2f6a4a"), "Хуаніта Джейд", "Переглядаєш карти, що лишились у колоді, — бачиш, чого немає в грі.")}
-      ${hintRow(initials("Га", "#3d4a6a"), "Гаррі Велетень", "Змінюєш свою ставку на +1 або −1, або лишаєш як є.")}
-      <div class="hnote">Здібності не можна використати на <u>останній взятці</u> раунду. За офіційними роз'ясненнями авторів, виняток — Гаррі: його можна і після останньої взятки.</div>`;
+      ${hintRow(initials("Ro", "#7a2f4a"), "Rosie D'Laney", "Обираєш, хто ходить наступним — <u>включно з собою</u>.")}
+      ${hintRow(initials("Ra", "#7a5418"), "Rascal of Roatan", "Ставиш 0, 10 або 20 очок. Ставка зіграла ✓ — додаєш, ні ✗ — віднімаєш." + (game?.abilities ? " (кнопка «Rascal» у результатах)" : ""))}
+      ${hintRow(initials("Be", "#2f4f7a"), "Bendt the Bandit", "Береш 2 карти з колоди, потім скидаєш 2 карти з руки.")}
+      ${hintRow(initials("Ju", "#2f6a4a"), "Juanita Jade", "Переглядаєш карти, що лишились у колоді, — бачиш, чого немає в грі.")}
+      ${hintRow(initials("Ha", "#3d4a6a"), "Harry the Giant", "Змінюєш свою ставку на +1 або −1, або лишаєш як є.")}
+      <div class="hnote">Здібності не можна використати на <u>останній взятці</u> раунду. За офіційними роз'ясненнями авторів, виняток — Harry the Giant: його можна і після останньої взятки.</div>`;
   } else {
     body = `
       <div class="hnote"><b>Ставка 1 і більше:</b> зіграв точно — +20 за кожну взятку; не зіграв — −10 за кожну взятку різниці.<br>
