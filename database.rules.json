@@ -1,0 +1,31 @@
+{
+  "rules": {
+    "rooms": {
+      "$code": {
+        ".read": true,
+        ".write": "auth != null && ((!data.exists() && newData.child('owner').val() === auth.uid) || (data.exists() && newData.exists() && (data.child('owner').val() === auth.uid || (root.child('secrets').child($code).child('pin').exists() && root.child('hosts').child($code).child(auth.uid).val() === root.child('secrets').child($code).child('pin').val()))))",
+        "owner": {
+          ".validate": "!data.exists() || newData.val() === data.val()"
+        }
+      }
+    },
+    "secrets": {
+      "$code": {
+        "pin": {
+          ".read": false,
+          ".write": "auth != null && !data.exists() && root.child('rooms').child($code).child('owner').val() === auth.uid",
+          ".validate": "newData.isString() && newData.val().length === 4"
+        }
+      }
+    },
+    "hosts": {
+      "$code": {
+        "$uid": {
+          ".read": "auth != null && auth.uid === $uid",
+          ".write": "auth != null && auth.uid === $uid",
+          ".validate": "newData.isString() && newData.val().length <= 8"
+        }
+      }
+    }
+  }
+}
